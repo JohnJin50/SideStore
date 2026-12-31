@@ -1,11 +1,11 @@
-name: Build SideStore (-20970 fix)
+name: Build SideStore (PR #17 full auth fix)
 
 on:
   workflow_dispatch:
   push:
     branches: [develop]
     paths:
-      - 'patches/sidesign-pr15.patch'
+      - 'patches/sidesign-pr17.patch'
       - '.github/workflows/build-fix-20970.yml'
 
 jobs:
@@ -17,10 +17,10 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Apply SideSign PR #15 (-20970 fix)
+      - name: Apply SideSign PR #17 (503 + -29004 + -20970 fix)
         run: |
-          git -C Dependencies/SideSign apply --check ../../patches/sidesign-pr15.patch
-          git -C Dependencies/SideSign apply ../../patches/sidesign-pr15.patch
+          git -C Dependencies/SideSign apply --check ../../patches/sidesign-pr17.patch
+          git -C Dependencies/SideSign apply ../../patches/sidesign-pr17.patch
           git -C Dependencies/SideSign diff --stat
 
       - name: Select latest available Xcode
@@ -30,7 +30,6 @@ jobs:
           echo "Selected Xcode: $LATEST_XCODE"
           sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
           xcodebuild -version
-          xcodebuild -showsdks | grep -i iphoneos || true
 
       - name: Install ldid
         run: brew install ldid
@@ -55,7 +54,7 @@ jobs:
       - name: Upload SideStore.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: SideStore-fix-20970
+          name: SideStore-fix-pr17
           path: SideStore.ipa
           if-no-files-found: error
 
