@@ -1,0 +1,68 @@
+name: Build SideStore (-20970 fix)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - 'patches/sidesign-pr15.patch'
+      - '.github/workflows/build-fix-20970.yml'
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Apply SideSign PR #15 (-20970 fix)
+        run: |
+          git -C Dependencies/SideSign apply --check ../../patches/sidesign-pr15.patch
+          git -C Dependencies/SideSign apply ../../patches/sidesign-pr15.patch
+          git -C Dependencies/SideSign diff --stat
+
+      - name: Select latest available Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          LATEST_XCODE=$(python3 -c 'import glob, re; apps = glob.glob("/Applications/Xcode*.app"); apps.sort(key=lambda p: ([int(x) for x in re.findall(r"\d+", p)] or [0], p)); print(apps[-1] if apps else "/Applications/Xcode.app")')
+          echo "Selected Xcode: $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Install ldid
+        run: brew install ldid
+
+      - name: Set marketing version
+        run: |
+          MARKETING_VERSION=$(python3 scripts/ci/workflow.py get-marketing-version)
+          SHORT_COMMIT=$(git rev-parse --short HEAD)
+          NORMALIZED_VERSION=$(python3 scripts/ci/workflow.py compute-normalized "$MARKETING_VERSION" "${{ github.run_number }}" "$SHORT_COMMIT")
+          python3 scripts/ci/workflow.py set-marketing-version "$NORMALIZED_VERSION"
+          echo "MARKETING_VERSION=$NORMALIZED_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build, fakesign and package IPA
+        run: |
+          mkdir -p build/logs
+          set -o pipefail
+          NSUnbufferedIO=YES make -B build 2>&1 | tee build/logs/build.log | tail -n 200
+          make fakesign
+          make ipa
+          ls -lh SideStore.ipa
+
+      - name: Upload SideStore.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStore-fix-20970
+          path: SideStore.ipa
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-failure
+          path: build/logs/build.log
+          if-no-files-found: ignore
